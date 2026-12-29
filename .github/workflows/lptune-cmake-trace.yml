@@ -17,8 +17,8 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $url = 'https://developer.download.nvidia.com/compute/cuda/13.0.0/network_installers/cuda_13.0.0_windows_network.exe'
-          $installer = Join-Path $env:RUNNER_TEMP 'cuda_13.0.0_windows_network.exe'
+          $url = 'https://developer.download.nvidia.com/compute/cuda/13.0.2/network_installers/cuda_13.0.2_windows_network.exe'
+          $installer = Join-Path $env:RUNNER_TEMP 'cuda_13.0.2_windows_network.exe'
           Invoke-WebRequest -Uri $url -OutFile $installer
           $setup = Start-Process -FilePath $installer -ArgumentList @('-s', '-n') -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "CUDA installer exited $($setup.ExitCode)" }
@@ -52,6 +52,10 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check --no-deps 'cmake==4.5.2'
+          $cmakeBin = python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)'
+          $cmakeExe = Join-Path $cmakeBin 'cmake.exe'
+          if (!(Test-Path $cmakeExe)) { throw 'CMake 4.5.2 is missing' }
           $root = Join-Path $env:RUNNER_TEMP 'lptune-trace'
           New-Item -ItemType Directory -Force -Path $root | Out-Null
           "TRACE_ROOT=$root" >> $env:GITHUB_ENV
@@ -66,12 +70,12 @@ jobs:
           }
           & cl.exe /Bv 2>&1 | Select-Object -First 12
           & nvcc.exe --version
-          & cmake.exe --version
+          & $cmakeExe --version
           $trace = Join-Path $root 'cmake-trace.jsonl'
           $stdout = Join-Path $root 'cmake-stdout.txt'
           $stderr = Join-Path $root 'cmake-stderr.txt'
-          $args = @('--trace-expand', '--trace-format=json-v1', "--trace-redirect=$trace", '-S', $env:BASALT_SOURCE, '-B', (Join-Path $root 'build'), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBASALT_MODELS=qwen4exp', '-DBUILD_TESTING=OFF', '-DCMAKE_CUDA_ARCHITECTURES=120')
-          $cmake = Start-Process -FilePath 'cmake.exe' -ArgumentList $args -WorkingDirectory $env:BASALT_SOURCE -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+          $args = @('--trace-expand', '--trace-format=json-v1', "--trace-redirect=$trace", '-S', $env:BASALT_SOURCE, '-B', (Join-Path $root 'build'), '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DBASALT_MODELS=qwen4exp', '-DBUILD_TESTING=OFF')
+          $cmake = Start-Process -FilePath $cmakeExe -ArgumentList $args -WorkingDirectory $env:BASALT_SOURCE -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
           $start = Get-Date
           $lastGrowth = $start
           $lastSize = -1
