@@ -11,7 +11,7 @@ permissions:
 jobs:
   configure:
     runs-on: windows-2022
-    timeout-minutes: 45
+    timeout-minutes: 120
     steps:
       - name: Install CUDA 13.0 toolkit
         shell: pwsh
@@ -103,6 +103,30 @@ jobs:
             Copy-Item (Join-Path $root 'build\CMakeFiles\CMakeConfigureLog.yaml') (Join-Path $root 'CMakeConfigureLog.yaml')
           }
           if ($cmake.ExitCode -ne 0 -or (Test-Path (Join-Path $root 'watchdog.txt'))) { exit 1 }
+
+      - name: Build and verify LPTune Basalt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $cmakeExe = Join-Path (python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)') 'cmake.exe'
+          $build = Join-Path $env:TRACE_ROOT 'build'
+          & $cmakeExe --build $build --target basalt python_env -j 2
+          if ($LASTEXITCODE -ne 0) { throw 'Basalt build failed' }
+          $exe = Join-Path $env:BASALT_SOURCE 'bin\\basalt.exe'
+          if (!(Test-Path $exe)) { throw 'Basalt executable is missing' }
+          $help = & $exe --help 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or !$help.Contains('--lptune-file') -or !$help.Contains('prompt caching, one edit')) { throw 'LPTune capability check failed' }
+          Get-Item $exe | Select-Object FullName, Length
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+
+      - name: Upload LPTune binary
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lptune-basalt-windows-x64
+          path: ${{ runner.temp }}/basalt-source/bin/basalt.exe
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload trace
         if: always()
