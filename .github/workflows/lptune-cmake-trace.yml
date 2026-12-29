@@ -108,6 +108,46 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $bat = 'C:\\Program Files\\Microsoft Visual Studio\\2022\\Enterprise\\VC\\Auxiliary\\Build\\vcvars64.bat'
+          if (!(Test-Path $bat)) { throw 'MSVC setup is missing' }
+          $environment = & cmd.exe /d /c "call `"$bat`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw 'MSVC setup failed' }
+          foreach ($line in $environment) {
+            if ($line -match '^([^=]+)=(.*)          $cmakeExe = Join-Path (python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)') 'cmake.exe'
+          $build = Join-Path $env:TRACE_ROOT 'build'
+          & $cmakeExe --build $build --target basalt python_env -j 2
+          if ($LASTEXITCODE -ne 0) { throw 'Basalt build failed' }
+          $exe = Join-Path $env:BASALT_SOURCE 'bin\\basalt.exe'
+          if (!(Test-Path $exe)) { throw 'Basalt executable is missing' }
+          $help = & $exe --help 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or !$help.Contains('--lptune-file') -or !$help.Contains('prompt caching, one edit')) { throw 'LPTune capability check failed' }
+          Get-Item $exe | Select-Object FullName, Length
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
+
+      - name: Upload LPTune binary
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lptune-basalt-windows-x64
+          path: ${{ runner.temp }}/basalt-source/bin/basalt.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lptune-cmake-trace
+          path: |
+            ${{ runner.temp }}/lptune-trace/*.txt
+            ${{ runner.temp }}/lptune-trace/*.jsonl
+            ${{ runner.temp }}/lptune-trace/*.yaml
+          retention-days: 7
+
+) {
+              [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+            }
+          }
           $cmakeExe = Join-Path (python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)') 'cmake.exe'
           $build = Join-Path $env:TRACE_ROOT 'build'
           & $cmakeExe --build $build --target basalt python_env -j 2
